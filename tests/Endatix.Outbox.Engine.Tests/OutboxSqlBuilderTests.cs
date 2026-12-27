@@ -72,6 +72,38 @@ public class OutboxSqlBuilderTests
     [Theory]
     [InlineData(OutboxSqlDialect.PostgreSql)]
     [InlineData(OutboxSqlDialect.SqlServer)]
+    public void ClaimSql_ByDefault_DoesNotReadMessageBody(OutboxSqlDialect dialect)
+    {
+        // Arrange
+        var builder = new OutboxSqlBuilder(dialect, "OutboxMessages");
+
+        // Act
+        var sql = builder.ClaimSql;
+
+        // Assert
+        Assert.DoesNotContain(OutboxSchema.MessageBody, sql);
+    }
+
+    [Theory]
+    [InlineData(OutboxSqlDialect.PostgreSql, "o.\"MessageBody\";")]
+    [InlineData(OutboxSqlDialect.SqlServer, "inserted.[MessageBody] FROM")]
+    public void ClaimSql_ReadingMessageBody_ProjectsItAfterTraceId(OutboxSqlDialect dialect, string expectedTail)
+    {
+        // Arrange
+        var builder = new OutboxSqlBuilder(dialect, "OutboxMessages", readMessageBody: true);
+
+        // Act
+        var sql = builder.ClaimSql;
+
+        // Assert
+        var traceId = sql.LastIndexOf(Col(dialect, OutboxSchema.TraceId), StringComparison.Ordinal);
+        var messageBody = sql.LastIndexOf(expectedTail, StringComparison.Ordinal);
+        Assert.True(messageBody > traceId, $"MessageBody must follow TraceId in: {sql}");
+    }
+
+    [Theory]
+    [InlineData(OutboxSqlDialect.PostgreSql)]
+    [InlineData(OutboxSqlDialect.SqlServer)]
     public void MarkSent_sets_sent_status_releases_lease_and_guards_pending(OutboxSqlDialect dialect)
     {
         var sql = new OutboxSqlBuilder(dialect, "OutboxMessages").MarkSentSql;

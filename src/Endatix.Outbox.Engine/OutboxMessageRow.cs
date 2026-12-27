@@ -11,4 +11,5 @@ internal sealed class OutboxMessageRow : IOutboxMessage
     public int SchemaVersion { get; init; }
     public int Attempts { get; init; }
     public string? TraceId { get; init; }
+    public string? MessageBody { get; init; }
 }

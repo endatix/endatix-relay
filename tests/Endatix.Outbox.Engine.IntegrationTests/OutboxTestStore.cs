@@ -8,7 +8,8 @@ namespace Endatix.Outbox.Engine.IntegrationTests;
 /// Per-test PostgreSQL outbox table + a real <see cref="SqlOutboxClaimStore"/> over it. The table is created
 /// with a unique name (isolation) and dropped on dispose. Column NAMES come from <see cref="OutboxSchema"/>
 /// so a rename can't silently drift; the TYPES mirror endatix's merged migration
-/// (AddOutboxMessageAndAggregateRevision): timestamptz / jsonb / bigint / integer / varchar(128).
+/// (AddOutboxMessageAndAggregateRevision): timestamptz / jsonb / bigint / integer / varchar(128), plus the nullable
+/// text MessageBody of AddOutboxMessageBody.
 /// </summary>
 internal sealed class OutboxTestStore : IAsyncDisposable
 {
@@ -18,12 +19,17 @@ internal sealed class OutboxTestStore : IAsyncDisposable
 
     public SqlOutboxClaimStore ClaimStore { get; }
 
-    public OutboxTestStore(string connectionString, TimeProvider? clock = null)
+    public OutboxTestStore(string connectionString, TimeProvider? clock = null, bool readMessageBody = false)
     {
         _connectionString = connectionString;
         ClaimStore = new SqlOutboxClaimStore(
             new DelegateOutboxConnectionFactory(() => new NpgsqlConnection(_connectionString)),
-            Options.Create(new OutboxSqlOptions { Dialect = OutboxSqlDialect.PostgreSql, TableName = Table }),
+            Options.Create(new OutboxSqlOptions
+            {
+                Dialect = OutboxSqlDialect.PostgreSql,
+                TableName = Table,
+                ReadMessageBody = readMessageBody
+            }),
             NullLogger<SqlOutboxClaimStore>.Instance,
             clock ?? TimeProvider.System);
     }
@@ -44,11 +50,27 @@ internal sealed class OutboxTestStore : IAsyncDisposable
                 "{OutboxSchema.LockedUntil}"   timestamptz   NULL,
                 "{OutboxSchema.LockedBy}"      varchar(128)  NULL,
                 "{OutboxSchema.NextAttemptAt}" timestamptz   NULL,
-                "{OutboxSchema.ProcessedAt}"   timestamptz   NULL
+                "{OutboxSchema.ProcessedAt}"   timestamptz   NULL,
+                "{OutboxSchema.MessageBody}"   text          NULL
             );
             """;
         await ExecuteAsync(sql);
     }
+
+    public async Task SetMessageBodyAsync(long id, string messageBody)
+    {
+        var sql = $"""UPDATE "{Table}" SET "{OutboxSchema.MessageBody}" = @body WHERE "{OutboxSchema.Id}" = @id;""";
+        await using var connection = new NpgsqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.AddWithValue("@id", id);
+        command.Parameters.AddWithValue("@body", messageBody);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>The table as it was before endatix added the column.</summary>
+    public Task DropMessageBodyColumnAsync() =>
+        ExecuteAsync($"""ALTER TABLE "{Table}" DROP COLUMN "{OutboxSchema.MessageBody}";""");
 
     public async Task InsertAsync(
         long id,

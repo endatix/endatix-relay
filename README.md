@@ -26,6 +26,10 @@ sits below both in the dependency graph.
   the SQL and the schema can't silently drift.
 - **`AddOutboxRelay()` / `AddSqlOutboxClaimStore(dialect, connectionFactory, tableName?)`** — register the
   loop + default gate, and the SQL claim store.
+- **Message body:** `OutboxSqlOptions.ReadMessageBody` (off by default) makes the claim store read the nullable
+  `MessageBody` column into `IOutboxMessage.MessageBody`, the small body a host's publisher sends to a broker. Turn it
+  on after `AddSqlOutboxClaimStore` with `services.Configure<OutboxSqlOptions>(o => o.ReadMessageBody = true)`. With it
+  off, the claim SQL is unchanged and a table without the column keeps working.
 
 ## What the host must supply
 

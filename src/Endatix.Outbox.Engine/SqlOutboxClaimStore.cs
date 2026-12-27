@@ -21,6 +21,7 @@ public sealed class SqlOutboxClaimStore : IOutboxClaimStore
     private readonly IOutboxConnectionFactory _connectionFactory;
     private readonly OutboxSqlBuilder _sql;
     private readonly ILogger<SqlOutboxClaimStore> _logger;
+    private readonly bool _readMessageBody;
 
     /// <summary>Creates the claim store for the configured dialect/table, on <see cref="TimeProvider.System"/>.</summary>
     public SqlOutboxClaimStore(
@@ -56,7 +57,8 @@ public sealed class SqlOutboxClaimStore : IOutboxClaimStore
         _logger = logger;
         Clock = clock;
         var opts = options.Value;
-        _sql = new OutboxSqlBuilder(opts.Dialect, opts.TableName);
+        _readMessageBody = opts.ReadMessageBody;
+        _sql = new OutboxSqlBuilder(opts.Dialect, opts.TableName, _readMessageBody);
     }
 
     /// <summary>The clock this store reads "now" from.</summary>
@@ -165,7 +167,7 @@ public sealed class SqlOutboxClaimStore : IOutboxClaimStore
         _ => DateTime.SpecifyKind(value, DateTimeKind.Utc),
     };
 
-    private static OutboxMessageRow ReadRow(DbDataReader reader) => new()
+    private OutboxMessageRow ReadRow(DbDataReader reader) => new()
     {
         Id = reader.GetInt64(0),
         EventType = reader.GetString(1),
@@ -176,5 +178,6 @@ public sealed class SqlOutboxClaimStore : IOutboxClaimStore
         SchemaVersion = reader.GetInt32(5),
         Attempts = reader.GetInt32(6),
         TraceId = reader.IsDBNull(7) ? null : reader.GetString(7),
+        MessageBody = _readMessageBody && !reader.IsDBNull(8) ? reader.GetString(8) : null,
     };
 }

@@ -11,4 +11,10 @@ public sealed class OutboxSqlOptions
     /// <see cref="OutboxSchema.DefaultTable"/>. Both hosts (API + worker) must agree on this value.
     /// </summary>
     public string TableName { get; set; } = OutboxSchema.DefaultTable;
+
+    /// <summary>
+    /// Reads the nullable <see cref="OutboxSchema.MessageBody"/> column into <see cref="IOutboxMessage.MessageBody"/>.
+    /// Off by default, so a table without the column keeps working.
+    /// </summary>
+    public bool ReadMessageBody { get; set; }
 }

@@ -216,6 +216,54 @@ public sealed class PostgresClaimStoreTests(PostgresFixture fixture)
     }
 
     [Fact]
+    public async Task ClaimBatchAsync_ReadingMessageBody_ReturnsEachRowsBodyOrNull()
+    {
+        // Arrange
+        await using var store = new OutboxTestStore(fixture.ConnectionString, readMessageBody: true);
+        await store.CreateTableAsync();
+        const string body = """{"formId":"1","submissionId":"2","changes":["answers"]}""";
+        await store.InsertAsync(1);
+        await store.SetMessageBodyAsync(1, body);
+        await store.InsertAsync(2);
+
+        // Act
+        var claimed = await store.ClaimStore.ClaimBatchAsync(InstanceA, Lease, 50, CancellationToken.None);
+
+        // Assert
+        Assert.Equal([body, null], claimed.Select(m => m.MessageBody));
+    }
+
+    [Fact]
+    public async Task ClaimBatchAsync_ByDefault_LeavesMessageBodyNull()
+    {
+        // Arrange
+        await using var store = await NewStoreAsync();
+        await store.InsertAsync(1);
+        await store.SetMessageBodyAsync(1, "{}");
+
+        // Act
+        var claimed = await store.ClaimStore.ClaimBatchAsync(InstanceA, Lease, 50, CancellationToken.None);
+
+        // Assert
+        Assert.Null(Assert.Single(claimed).MessageBody);
+    }
+
+    [Fact]
+    public async Task ClaimBatchAsync_TableWithoutMessageBodyColumn_ClaimsRowsByDefault()
+    {
+        // Arrange
+        await using var store = await NewStoreAsync();
+        await store.DropMessageBodyColumnAsync();
+        await store.InsertAsync(1);
+
+        // Act
+        var claimed = await store.ClaimStore.ClaimBatchAsync(InstanceA, Lease, 50, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(1, Assert.Single(claimed).Id);
+    }
+
+    [Fact]
     public async Task OccurredAt_round_trips_as_a_utc_offset()
     {
         await using var store = await NewStoreAsync();
