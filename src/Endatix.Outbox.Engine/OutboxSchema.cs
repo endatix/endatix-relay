@@ -31,6 +31,7 @@ public static class OutboxSchema
     public const string Status = nameof(Status);
     public const string Attempts = nameof(Attempts);
     public const string TraceId = nameof(TraceId);
+    public const string MessageBody = nameof(MessageBody);
     public const string LockedUntil = nameof(LockedUntil);
     public const string LockedBy = nameof(LockedBy);
     public const string NextAttemptAt = nameof(NextAttemptAt);

@@ -20,6 +20,56 @@ public sealed class SqlServerClaimStoreTests(SqlServerFixture fixture)
     }
 
     [SqlServerFact]
+    public async Task ClaimBatchAsync_ReadingMessageBody_ReturnsEachRowsBodyOrNull()
+    {
+        // Arrange
+        await using var store = new SqlServerOutboxTestStore(fixture.ConnectionString, TimeProvider.System, readMessageBody: true);
+        await store.CreateTableAsync();
+        const string body = """{"formId":"1","submissionId":"2","changes":["answers"]}""";
+        await store.InsertAsync(1);
+        await store.SetMessageBodyAsync(1, body);
+        await store.InsertAsync(2);
+
+        // Act
+        var claimed = await store.ClaimStore.ClaimBatchAsync("instance-A", TimeSpan.FromMinutes(1), 50, CancellationToken.None);
+
+        // Assert
+        Assert.Equal([body, null], claimed.OrderBy(m => m.Id).Select(m => m.MessageBody));
+    }
+
+    [SqlServerFact]
+    public async Task ClaimBatchAsync_ByDefault_LeavesMessageBodyNull()
+    {
+        // Arrange
+        await using var store = new SqlServerOutboxTestStore(fixture.ConnectionString, TimeProvider.System);
+        await store.CreateTableAsync();
+        await store.InsertAsync(1);
+        await store.SetMessageBodyAsync(1, "{}");
+
+        // Act
+        var claimed = await store.ClaimStore.ClaimBatchAsync("instance-A", TimeSpan.FromMinutes(1), 50, CancellationToken.None);
+
+        // Assert
+        Assert.Null(Assert.Single(claimed).MessageBody);
+    }
+
+    [SqlServerFact]
+    public async Task ClaimBatchAsync_TableWithoutMessageBodyColumn_ClaimsRowsByDefault()
+    {
+        // Arrange
+        await using var store = new SqlServerOutboxTestStore(fixture.ConnectionString, TimeProvider.System);
+        await store.CreateTableAsync();
+        await store.DropMessageBodyColumnAsync();
+        await store.InsertAsync(1);
+
+        // Act
+        var claimed = await store.ClaimStore.ClaimBatchAsync("instance-A", TimeSpan.FromMinutes(1), 50, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(1, Assert.Single(claimed).Id);
+    }
+
+    [SqlServerFact]
     public async Task Permanent_failure_fails_the_row_on_its_first_attempt()
     {
         await using var store = new SqlServerOutboxTestStore(fixture.ConnectionString, TimeProvider.System);

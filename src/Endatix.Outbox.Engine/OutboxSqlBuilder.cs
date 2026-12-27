@@ -10,6 +10,7 @@ internal sealed class OutboxSqlBuilder
 {
     private readonly OutboxSqlDialect _dialect;
     private readonly string _table;
+    private readonly string[] _projectionColumns;
 
     /// <summary>Ordered projection of the columns that materialize an <see cref="IOutboxMessage"/>.</summary>
     private static readonly string[] ProjectionColumns =
@@ -18,7 +19,7 @@ internal sealed class OutboxSqlBuilder
         OutboxSchema.OccurredAt, OutboxSchema.SchemaVersion, OutboxSchema.Attempts, OutboxSchema.TraceId,
     ];
 
-    public OutboxSqlBuilder(OutboxSqlDialect dialect, string tableName)
+    public OutboxSqlBuilder(OutboxSqlDialect dialect, string tableName, bool readMessageBody = false)
     {
         if (!Enum.IsDefined(dialect))
         {
@@ -27,6 +28,7 @@ internal sealed class OutboxSqlBuilder
 
         _dialect = dialect;
         _table = QuoteQualified(tableName);
+        _projectionColumns = readMessageBody ? [.. ProjectionColumns, OutboxSchema.MessageBody] : ProjectionColumns;
         ClaimSql = BuildClaimSql();
         MarkSentSql = BuildMarkSentSql();
         RescheduleSql = BuildRescheduleSql();
@@ -80,7 +82,7 @@ internal sealed class OutboxSqlBuilder
     // reader can GetString it regardless of how the provider surfaces json/jsonb (SQL Server's native `json`
     // type, or a host that enabled Npgsql dynamic-JSON mapping).
     private string Projection(string source) =>
-        string.Join(", ", ProjectionColumns.Select(col => ProjectColumn(source, col)));
+        string.Join(", ", _projectionColumns.Select(col => ProjectColumn(source, col)));
 
     private string ProjectColumn(string source, string column)
     {

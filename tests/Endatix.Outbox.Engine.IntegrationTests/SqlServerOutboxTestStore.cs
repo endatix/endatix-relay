@@ -6,7 +6,8 @@ namespace Endatix.Outbox.Engine.IntegrationTests;
 
 /// <summary>
 /// Per-test SQL Server outbox table + a real <see cref="SqlOutboxClaimStore"/> over it. Column types mirror
-/// endatix's SQL Server mapping of the outbox: <c>datetime2</c> timestamps, <c>nvarchar</c> text.
+/// endatix's SQL Server mapping of the outbox: <c>datetime2</c> timestamps, <c>nvarchar</c> text, and a nullable
+/// <c>nvarchar(max)</c> MessageBody.
 /// </summary>
 internal sealed class SqlServerOutboxTestStore : IAsyncDisposable
 {
@@ -16,12 +17,17 @@ internal sealed class SqlServerOutboxTestStore : IAsyncDisposable
 
     public SqlOutboxClaimStore ClaimStore { get; }
 
-    public SqlServerOutboxTestStore(string connectionString, TimeProvider clock)
+    public SqlServerOutboxTestStore(string connectionString, TimeProvider clock, bool readMessageBody = false)
     {
         _connectionString = connectionString;
         ClaimStore = new SqlOutboxClaimStore(
             new DelegateOutboxConnectionFactory(() => new SqlConnection(_connectionString)),
-            Options.Create(new OutboxSqlOptions { Dialect = OutboxSqlDialect.SqlServer, TableName = Table }),
+            Options.Create(new OutboxSqlOptions
+            {
+                Dialect = OutboxSqlDialect.SqlServer,
+                TableName = Table,
+                ReadMessageBody = readMessageBody
+            }),
             NullLogger<SqlOutboxClaimStore>.Instance,
             clock);
     }
@@ -42,11 +48,27 @@ internal sealed class SqlServerOutboxTestStore : IAsyncDisposable
                 [{OutboxSchema.LockedUntil}]   datetime2      NULL,
                 [{OutboxSchema.LockedBy}]      nvarchar(128)  NULL,
                 [{OutboxSchema.NextAttemptAt}] datetime2      NULL,
-                [{OutboxSchema.ProcessedAt}]   datetime2      NULL
+                [{OutboxSchema.ProcessedAt}]   datetime2      NULL,
+                [{OutboxSchema.MessageBody}]   nvarchar(max)  NULL
             );
             """;
         await ExecuteAsync(sql);
     }
+
+    public async Task SetMessageBodyAsync(long id, string messageBody)
+    {
+        var sql = $"UPDATE [{Table}] SET [{OutboxSchema.MessageBody}] = @body WHERE [{OutboxSchema.Id}] = @id;";
+        await using var connection = new SqlConnection(_connectionString);
+        await connection.OpenAsync();
+        await using var command = new SqlCommand(sql, connection);
+        command.Parameters.AddWithValue("@id", id);
+        command.Parameters.AddWithValue("@body", messageBody);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>The table as it was before endatix added the column.</summary>
+    public Task DropMessageBodyColumnAsync() =>
+        ExecuteAsync($"ALTER TABLE [{Table}] DROP COLUMN [{OutboxSchema.MessageBody}];");
 
     public async Task InsertAsync(long id)
     {

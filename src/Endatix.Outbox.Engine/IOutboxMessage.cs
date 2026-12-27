@@ -32,4 +32,10 @@ public interface IOutboxMessage
 
     /// <summary>Originating distributed-trace id, if any, for cross-process correlation.</summary>
     string? TraceId { get; }
+
+    /// <summary>
+    /// The small body for a message broker (JSON), when the row has one. The claim store reads it only when
+    /// <see cref="OutboxSqlOptions.ReadMessageBody"/> is on, so it is <see langword="null"/> otherwise.
+    /// </summary>
+    string? MessageBody => null;
 }
