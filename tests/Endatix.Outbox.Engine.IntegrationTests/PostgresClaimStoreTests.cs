@@ -230,7 +230,7 @@ public sealed class PostgresClaimStoreTests(PostgresFixture fixture)
         var claimed = await store.ClaimStore.ClaimBatchAsync(InstanceA, Lease, 50, CancellationToken.None);
 
         // Assert
-        Assert.Equal([body, null], claimed.Select(m => m.MessageBody));
+        Assert.Equal([body, null], claimed.OrderBy(m => m.Id).Select(m => m.MessageBody));
     }
 
     [Fact]
